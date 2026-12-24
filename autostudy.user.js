@@ -7,8 +7,8 @@
 // @license      MIT
 // @homepageURL  https://github.com/AAAMECHANIC/xuexitong-autostudy-strict
 // @supportURL   https://github.com/AAAMECHANIC/xuexitong-autostudy-strict/issues
-// @updateURL    https://raw.githubusercontent.com/AAAMECHANIC/xuexitong-autostudy-strict/main/autostudy.user.js
-// @downloadURL  https://raw.githubusercontent.com/AAAMECHANIC/xuexitong-autostudy-strict/main/autostudy.user.js
+// @updateURL    https://cdn.jsdelivr.net/gh/AAAMECHANIC/xuexitong-autostudy-strict@main/autostudy.user.js
+// @downloadURL  https://cdn.jsdelivr.net/gh/AAAMECHANIC/xuexitong-autostudy-strict@main/autostudy.user.js
 // @match        *://*.chaoxing.com/*
 // @run-at       document-end
 // @grant        GM_getValue
@@ -4377,7 +4377,7 @@
       try {
         if (PAUSED || running) return; // 有任务进行中不打断
         const myV = (typeof GM_info !== 'undefined' && GM_info.script) ? GM_info.script.version : '0';
-        const text = await cxFetch('https://raw.githubusercontent.com/AAAMECHANIC/xuexitong-autostudy-strict/main/version.json', { timeout: 10000 });
+        const text = await cxFetch('https://cdn.jsdelivr.net/gh/AAAMECHANIC/xuexitong-autostudy-strict@main/version.json', { timeout: 10000 });
         const obj = JSON.parse(text);
         if (obj.v && obj.v !== myV && Date.now() - lastReloadAt > 10 * 60 * 1000) {
           log(`🔄 检测到新版本 v${obj.v}(当前 v${myV}),页面即将自动刷新升级...`, 'warn');

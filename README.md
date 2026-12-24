@@ -72,8 +72,8 @@
 
 1. 在 Edge / Chrome 安装 **Tampermonkey（篡改猴）** 扩展；Edge 还需在扩展详细信息里允许“用户脚本”。
 2. 安装脚本（任选其一）：
-   - GitHub Raw：<https://raw.githubusercontent.com/AAAMECHANIC/xuexitong-autostudy-strict/main/autostudy.user.js>
-   - jsDelivr CDN（新仓库发布后需等待缓存同步）：<https://cdn.jsdelivr.net/gh/AAAMECHANIC/xuexitong-autostudy-strict@main/autostudy.user.js>
+   - jsDelivr CDN（脚本内自动更新也走此地址；新版本发布后缓存可能有延迟）：<https://cdn.jsdelivr.net/gh/AAAMECHANIC/xuexitong-autostudy-strict@main/autostudy.user.js>
+   - GitHub Raw（备用）：<https://raw.githubusercontent.com/AAAMECHANIC/xuexitong-autostudy-strict/main/autostudy.user.js>
    - 或下载本仓库的 [`autostudy.user.js`](autostudy.user.js)，在 Tampermonkey 管理面板新建脚本并粘贴全部内容后保存。
 3. 在 Tampermonkey 里确认脚本为启用状态；如果之前装过上游版本，可禁用旧版或直接用本版覆盖安装（本版沿用同一脚本名称/命名空间，便于原位升级）。
 
