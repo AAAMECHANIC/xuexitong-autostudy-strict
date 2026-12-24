@@ -1,0 +1,10 @@
+# Local backups, logs, and environment artifacts
+*.bak
+*.bak-*
+*.log
+*.heapsnapshot
+.DS_Store
+Thumbs.db
+node_modules/
+.env
+.env.*
