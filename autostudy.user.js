@@ -202,6 +202,7 @@
   const RUN_STATE_PREFIX = 'cx_continuous_run_v1';
   const RUN_HANDOFF_KEY = 'cx_continuous_handoff_v1';
   const RUN_HANDOFF_TTL = 60000;
+  let handoffTimer = null;
   function runStateKey() {
     try {
       const q = new URLSearchParams(location.search);
@@ -216,10 +217,19 @@
   }
   function markAutoResume() {
     if (PAUSED) return;
-    try { sessionStorage.setItem(RUN_HANDOFF_KEY, runStateKey() + '|' + Date.now()); } catch (e) { /* ignore */ }
+    try {
+      sessionStorage.setItem(RUN_HANDOFF_KEY, runStateKey() + '|' + Date.now());
+      if (handoffTimer) clearTimeout(handoffTimer);
+      // 若只是 iframe/SPA 内切节而没有整页跳转, 3 秒后清掉未被消费的交接令牌
+      handoffTimer = setTimeout(() => {
+        handoffTimer = null;
+        try { sessionStorage.removeItem(RUN_HANDOFF_KEY); } catch (e) { /* ignore */ }
+      }, 3000);
+    } catch (e) { /* ignore */ }
   }
   function consumeAutoResume() {
     try {
+      if (handoffTimer) { clearTimeout(handoffTimer); handoffTimer = null; }
       const raw = sessionStorage.getItem(RUN_HANDOFF_KEY);
       sessionStorage.removeItem(RUN_HANDOFF_KEY);
       if (!raw) return false;
@@ -4035,10 +4045,11 @@
   // 切下一节:优先老版 .nextChapter,兜底新版"下一节"按钮
   function clickNextSection() {
     const next = document.querySelector('.nextChapter');
-    if (next) { try { next.click(); } catch (e) { /* ignore */ } return true; }
+    if (next) { markAutoResume(); try { next.click(); } catch (e) { /* ignore */ } return true; }
     const nodes = Array.from(document.querySelectorAll('button, a, div, span'));
     for (const n of nodes) {
       if ((n.textContent || '').trim() === '下一节') {
+        markAutoResume();
         try { n.click(); } catch (e) { /* ignore */ }
         return true;
       }
@@ -4143,7 +4154,6 @@
       return;
     }
     await sleep(0.3);
-    if (CONFIG.autoJump) markAutoResume();
     if (CONFIG.autoJump && clickNextSection()) {
       log('→ 切换到下一节', 'ok');
     } else {
