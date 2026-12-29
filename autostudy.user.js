@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通刷课助手
 // @namespace    cx-auto-study
-// @version      1.1.0
+// @version      1.2.0
 // @description  学习通严格版刷课助手:任务点自动完成、弹题/章节测验/作业/考试 AI 三路交叉验证、填空题人工可填化、未满分只改错题自动重做
 // @author       cx-auto-study contributors; strict enhancements by AAAMECHANIC
 // @license      MIT
@@ -198,12 +198,44 @@
   let logPanel = null;
   let logLines = [];
 
+  /* ==================== 连续刷题运行状态(仅本标签页+本课程/班级) ==================== */
+  const RUN_STATE_PREFIX = 'cx_continuous_run_v1';
+  const RUN_HANDOFF_KEY = 'cx_continuous_handoff_v1';
+  const RUN_HANDOFF_TTL = 60000;
+  function runStateKey() {
+    try {
+      const q = new URLSearchParams(location.search);
+      return RUN_STATE_PREFIX + ':' + (q.get('courseId') || '') + ':' + (q.get('clazzid') || '');
+    } catch (e) { return RUN_STATE_PREFIX; }
+  }
+  function loadRunState() {
+    try { return sessionStorage.getItem(runStateKey()) === '1'; } catch (e) { return false; }
+  }
+  function saveRunState(on) {
+    try { sessionStorage.setItem(runStateKey(), on ? '1' : '0'); } catch (e) { /* ignore */ }
+  }
+  function markAutoResume() {
+    if (PAUSED) return;
+    try { sessionStorage.setItem(RUN_HANDOFF_KEY, runStateKey() + '|' + Date.now()); } catch (e) { /* ignore */ }
+  }
+  function consumeAutoResume() {
+    try {
+      const raw = sessionStorage.getItem(RUN_HANDOFF_KEY);
+      sessionStorage.removeItem(RUN_HANDOFF_KEY);
+      if (!raw) return false;
+      const p = raw.lastIndexOf('|');
+      if (p < 0 || raw.slice(0, p) !== runStateKey()) return false;
+      const age = Date.now() - Number(raw.slice(p + 1));
+      return age >= 0 && age <= RUN_HANDOFF_TTL && sessionStorage.getItem(runStateKey()) === '1';
+    } catch (e) { return false; }
+  }
+
   function setStatus(text) {
     const el = document.getElementById('cxStatus');
     if (el) el.textContent = text;
-    // 状态文字右侧按钮:工作中(未暂停)→ 停止;待机/已暂停 → 开始
+    // 默认暂停;用户点开始后按钮变为暂停,直到用户主动暂停或关闭标签页
     const btn = document.getElementById('cxRunBtn');
-    if (btn) btn.textContent = (text === '工作中' && !PAUSED) ? '⏸' : '▶';
+    if (btn) btn.textContent = PAUSED ? '▶' : '⏸';
   }
 
   function log(msg, level = 'info') {
@@ -332,7 +364,7 @@
     logPanel = document.createElement('div');
     logPanel.id = 'cx-panel';
     logPanel.innerHTML =
-      '<div id="cxTitle" title="按住此处可拖动面板">📚 学习通刷课助手 <span id="cxStatus">待机</span><span id="cxRunBtn" title="开始/停止挂机">▶</span><span id="cxToggleBtn" title="展开/收起日志">▼</span><span id="cxCfgBtn" title="配置">⚙</span></div>' +
+      '<div id="cxTitle" title="按住此处可拖动面板">📚 学习通刷课助手 <span id="cxStatus">待机</span><span id="cxRunBtn" title="开始/暂停连续刷题">▶</span><span id="cxToggleBtn" title="展开/收起日志">▼</span><span id="cxCfgBtn" title="配置">⚙</span></div>' +
       '<div id="cxLogs"></div>';
     const style = document.createElement('style');
     style.textContent =
@@ -401,9 +433,9 @@
       document.addEventListener('mouseup', onUp);
     });
     // 首次启动引导(显示在日志区顶部,滚动可见)
-    if (logLines.length === 0) {
-      logLines.push({ line: '💡 打开课程章节页即自动开始挂机(无需任何操作)', level: 'info' });
-      logLines.push({ line: '⚙ 设置(每项都有说明) | 「开始/停止」控制挂机 | ▼ 展开收起日志', level: 'info' });
+    if (!logLines.some((l) => l.line.includes('💡'))) {
+      logLines.push({ line: '💡 进入课程默认暂停;点「▶」开始连续刷题(自动完成任务点并切换章节)', level: 'info' });
+      logLines.push({ line: '⚙ 设置(每项都有说明) | 「⏸」暂停连续刷题 | ▼ 展开收起日志', level: 'info' });
       logLines.push({ line: '🤖 自动做题:请点 ⚙ → 勾选 AI 答题并填写 DeepSeek API Key', level: 'warn' });
     }
     const initLogs = document.getElementById('cxLogs');
@@ -413,8 +445,14 @@
   let PAUSED = false;
   function togglePause() {
     PAUSED = !PAUSED;
+    saveRunState(!PAUSED);
     setStatus(PAUSED ? '已暂停' : '工作中');
-    log(PAUSED ? '⏸ 已暂停挂机(当前任务完成后不再继续,点「开始」恢复)' : '▶ 已恢复挂机', PAUSED ? 'warn' : 'ok');
+    if (PAUSED) {
+      log('⏸ 已暂停挂机(当前任务完成后停止;点「▶」继续)', 'warn');
+    } else {
+      log('▶ 已开始连续刷题(自动完成任务点并切换章节;点「⏸」暂停)', 'ok');
+      requestChapterScan();
+    }
   }
 
   function showConfigUI() {
@@ -3959,6 +3997,7 @@
         applyQuizFeedback(st, null, selected);
         saveQuizState(st);
         await sleep(2);
+        markAutoResume();
         location.reload();
         return;
       }
@@ -3975,6 +4014,7 @@
   /* ==================== 章节主循环 ==================== */
   let running = false;
   let lastIframeUrl = '';
+  let kickRequested = false;
 
   // 通用:按可见文本点击元素(tab/按钮)
   function clickByText(win, texts) {
@@ -4103,6 +4143,7 @@
       return;
     }
     await sleep(0.3);
+    if (CONFIG.autoJump) markAutoResume();
     if (CONFIG.autoJump && clickNextSection()) {
       log('→ 切换到下一节', 'ok');
     } else {
@@ -4226,7 +4267,7 @@
         lastIframeUrl = '';
         if (CONFIG.autoJump) {
           const nextNoTask = document.querySelector('.nextChapter');
-          if (nextNoTask) { log('→ 无任务点章节,点击下一节'); nextNoTask.click(); }
+          if (nextNoTask) { log('→ 无任务点章节,点击下一节'); markAutoResume(); nextNoTask.click(); }
           else log('本节无任务点,未找到下一节按钮(可能已是最后一节)', 'warn');
         }
         return;
@@ -4332,7 +4373,7 @@
       log(`🔄 主动补救(第 ${recoverCount + 1}/${MAX_RECOVER} 次):不直接跳到下一章,3 秒后刷新本章,重新获取任务点并继续完成未完成的: ${names}`, 'warn');
       await sleep(3);
       if (PAUSED) { log('⏸ 已暂停,取消本次自动补救刷新', 'warn'); return; }
-      try { window.location.reload(); } catch (e) { log('刷新页面失败: ' + (e.message || e), 'err'); }
+      try { markAutoResume(); window.location.reload(); } catch (e) { log('刷新页面失败: ' + (e.message || e), 'err'); }
       return;
     }
     try {
@@ -4342,32 +4383,48 @@
     log(`本章扫描结束(共 ${finalState.all.length} 个任务点,${skippedPending.length ? `全部完成或待批阅跳过(${skippedPending.length} 个跳过)` : '全部完成'})`, 'ok');
     if (CONFIG.autoJump) {
       const next = document.querySelector('.nextChapter');
-      if (next) { log('→ 所有任务点已完成,切换到下一章'); next.click(); }
+      if (next) { log('→ 所有任务点已完成,切换到下一章'); markAutoResume(); next.click(); }
       else log('未找到下一章按钮(可能已是最后一章)', 'warn');
+    }
+  }
+
+  function requestChapterScan() {
+    kickRequested = true;
+    if (!PAUSED) scanChapterIfNeeded(true).catch((e) => log('主循环启动异常: ' + ((e && e.message) || e), 'err'));
+  }
+
+  async function scanChapterIfNeeded(force = false) {
+    if (PAUSED || running) return;
+    const f = document.querySelector('#iframe');
+    if (!f || !f.contentWindow) return;
+    let url = '';
+    try { url = f.contentWindow.location.href; } catch (e) { return; }
+    if (!force && !kickRequested && url === lastIframeUrl) return;
+    kickRequested = false;
+    lastIframeUrl = url;
+    running = true;
+    setStatus('工作中');
+    try { await chapterLoop(); } catch (e) { log('主循环异常: ' + ((e && e.message) || e), 'err'); }
+    running = false;
+    setStatus(PAUSED ? '已暂停' : '工作中');
+    if (!PAUSED && kickRequested) {
+      kickRequested = false;
+      setTimeout(() => { scanChapterIfNeeded(true).catch(() => {}); }, 300);
     }
   }
 
   function startWatch() {
     initPanel();
-    log('挂机引擎已启动,开始扫描任务点...', 'ok');
-    setInterval(async () => {
-      try {
-        const f = document.querySelector('#iframe');
-        if (!f || !f.contentWindow) return;
-        let url = '';
-        try { url = f.contentWindow.location.href; } catch (e) { return; }
-        if (url !== lastIframeUrl) {
-          lastIframeUrl = url;
-          if (!running) {
-            running = true;
-            setStatus('工作中');
-            try { await chapterLoop(); } catch (e) { log('主循环异常: ' + e.message, 'err'); }
-            running = false;
-            setStatus('待机');
-          }
-        }
-      } catch (e) { /* ignore */ }
-    }, 3000);
+    PAUSED = !consumeAutoResume();
+    if (PAUSED) saveRunState(false);
+    setStatus(PAUSED ? '已暂停' : '工作中');
+    if (PAUSED) {
+      log('⏸ 进入课程默认暂停;点面板「▶」开始连续刷题', 'warn');
+    } else {
+      log('▶ 本标签页已开启连续刷题,继续扫描任务点...', 'ok');
+      scanChapterIfNeeded(true).catch((e) => log('主循环启动异常: ' + ((e && e.message) || e), 'err'));
+    }
+    setInterval(() => { scanChapterIfNeeded().catch(() => {}); }, 3000);
   }
 
   /* ==================== 自动更新检测(空闲时自动刷新升级) ==================== */
@@ -4383,6 +4440,7 @@
           log(`🔄 检测到新版本 v${obj.v}(当前 v${myV}),页面即将自动刷新升级...`, 'warn');
           await sleep(3);
           lastReloadAt = Date.now();
+          markAutoResume();
           location.reload();
         }
       } catch (e) { /* 服务器不在线则忽略 */ }
