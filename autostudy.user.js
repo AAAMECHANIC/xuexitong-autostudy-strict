@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通刷课助手
 // @namespace    cx-auto-study
-// @version      1.2.1
+// @version      1.2.2
 // @description  学习通严格版刷课助手:任务点自动完成、弹题/章节测验/作业/考试 AI 三路交叉验证、填空题人工可填化、未满分只改错题自动重做
 // @author       cx-auto-study contributors; strict enhancements by AAAMECHANIC
 // @license      MIT
@@ -200,9 +200,6 @@
 
   /* ==================== 连续刷题运行状态(仅本标签页+本课程/班级) ==================== */
   const RUN_STATE_PREFIX = 'cx_continuous_run_v1';
-  const RUN_HANDOFF_KEY = 'cx_continuous_handoff_v1';
-  const RUN_HANDOFF_TTL = 60000;
-  let handoffTimer = null;
   function runStateKey() {
     try {
       const q = new URLSearchParams(location.search);
@@ -214,30 +211,6 @@
   }
   function saveRunState(on) {
     try { sessionStorage.setItem(runStateKey(), on ? '1' : '0'); } catch (e) { /* ignore */ }
-  }
-  function markAutoResume() {
-    if (PAUSED) return;
-    try {
-      sessionStorage.setItem(RUN_HANDOFF_KEY, runStateKey() + '|' + Date.now());
-      if (handoffTimer) clearTimeout(handoffTimer);
-      // 若只是 iframe/SPA 内切节而没有整页跳转, 3 秒后清掉未被消费的交接令牌
-      handoffTimer = setTimeout(() => {
-        handoffTimer = null;
-        try { sessionStorage.removeItem(RUN_HANDOFF_KEY); } catch (e) { /* ignore */ }
-      }, 3000);
-    } catch (e) { /* ignore */ }
-  }
-  function consumeAutoResume() {
-    try {
-      if (handoffTimer) { clearTimeout(handoffTimer); handoffTimer = null; }
-      const raw = sessionStorage.getItem(RUN_HANDOFF_KEY);
-      sessionStorage.removeItem(RUN_HANDOFF_KEY);
-      if (!raw) return false;
-      const p = raw.lastIndexOf('|');
-      if (p < 0 || raw.slice(0, p) !== runStateKey()) return false;
-      const age = Date.now() - Number(raw.slice(p + 1));
-      return age >= 0 && age <= RUN_HANDOFF_TTL && sessionStorage.getItem(runStateKey()) === '1';
-    } catch (e) { return false; }
   }
 
   function setStatus(text) {
@@ -4007,7 +3980,6 @@
         applyQuizFeedback(st, null, selected);
         saveQuizState(st);
         await sleep(2);
-        markAutoResume();
         location.reload();
         return;
       }
@@ -4045,11 +4017,10 @@
   // 切下一节:优先老版 .nextChapter,兜底新版"下一节"按钮
   function clickNextSection() {
     const next = document.querySelector('.nextChapter');
-    if (next) { markAutoResume(); try { next.click(); } catch (e) { /* ignore */ } return true; }
+    if (next) { try { next.click(); } catch (e) { /* ignore */ } return true; }
     const nodes = Array.from(document.querySelectorAll('button, a, div, span'));
     for (const n of nodes) {
       if ((n.textContent || '').trim() === '下一节') {
-        markAutoResume();
         try { n.click(); } catch (e) { /* ignore */ }
         return true;
       }
@@ -4277,7 +4248,7 @@
         lastIframeUrl = '';
         if (CONFIG.autoJump) {
           const nextNoTask = document.querySelector('.nextChapter');
-          if (nextNoTask) { log('→ 无任务点章节,点击下一节'); markAutoResume(); nextNoTask.click(); }
+          if (nextNoTask) { log('→ 无任务点章节,点击下一节'); nextNoTask.click(); }
           else log('本节无任务点,未找到下一节按钮(可能已是最后一节)', 'warn');
         }
         return;
@@ -4383,7 +4354,7 @@
       log(`🔄 主动补救(第 ${recoverCount + 1}/${MAX_RECOVER} 次):不直接跳到下一章,3 秒后刷新本章,重新获取任务点并继续完成未完成的: ${names}`, 'warn');
       await sleep(3);
       if (PAUSED) { log('⏸ 已暂停,取消本次自动补救刷新', 'warn'); return; }
-      try { markAutoResume(); window.location.reload(); } catch (e) { log('刷新页面失败: ' + (e.message || e), 'err'); }
+      try { window.location.reload(); } catch (e) { log('刷新页面失败: ' + (e.message || e), 'err'); }
       return;
     }
     try {
@@ -4393,7 +4364,7 @@
     log(`本章扫描结束(共 ${finalState.all.length} 个任务点,${skippedPending.length ? `全部完成或待批阅跳过(${skippedPending.length} 个跳过)` : '全部完成'})`, 'ok');
     if (CONFIG.autoJump) {
       const next = document.querySelector('.nextChapter');
-      if (next) { log('→ 所有任务点已完成,切换到下一章'); markAutoResume(); next.click(); }
+      if (next) { log('→ 所有任务点已完成,切换到下一章'); next.click(); }
       else log('未找到下一章按钮(可能已是最后一章)', 'warn');
     }
   }
@@ -4425,8 +4396,7 @@
 
   function startWatch() {
     initPanel();
-    PAUSED = !consumeAutoResume();
-    if (PAUSED) saveRunState(false);
+    PAUSED = !loadRunState();
     setStatus(PAUSED ? '已暂停' : '工作中');
     if (PAUSED) {
       log('⏸ 进入课程默认暂停;点面板「▶」开始连续刷题', 'warn');
@@ -4450,7 +4420,6 @@
           log(`🔄 检测到新版本 v${obj.v}(当前 v${myV}),页面即将自动刷新升级...`, 'warn');
           await sleep(3);
           lastReloadAt = Date.now();
-          markAutoResume();
           location.reload();
         }
       } catch (e) { /* 服务器不在线则忽略 */ }
