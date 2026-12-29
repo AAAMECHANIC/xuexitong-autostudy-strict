@@ -13,7 +13,7 @@
 | 上游开源项目 | [DaRin1403/xuexitong-autostudy](https://github.com/DaRin1403/xuexitong-autostudy)（学习通刷课助手） |
 | 上游基线版本 | **v1.0.10**，提交 `12ae23c5ee07e802fa8cc3365ec3b38870d02be1` |
 | 上游许可证 | **MIT**（见本仓库 [LICENSE](LICENSE)，保留原版权声明并注明本版修改） |
-| 本版版本号 | **v1.2.0**，脚本文件 [`autostudy.user.js`](autostudy.user.js) |
+| 本版版本号 | **v1.2.1**，脚本文件 [`autostudy.user.js`](autostudy.user.js) |
 | 本版作者/维护者 | AAAMECHANIC 及本仓库贡献者 |
 
 原脚本主体（任务点自动完成、视频/音频播放、文档任务、字体解密、AI 答题通道、设置面板、自动更新等）来自上游；本版在其上增加了严格答题保护、人工可填化、DOM 回读、未满分自动重做以及多项稳定性修复。上游原有模块文档可参考[上游仓库](https://github.com/DaRin1403/xuexitong-autostudy)。
@@ -124,7 +124,7 @@
 
 ```text
 .
-├── autostudy.user.js   # 可直接安装的 Tampermonkey 脚本（v1.2.0）
+├── autostudy.user.js   # 可直接安装的 Tampermonkey 脚本（v1.2.1）
 ├── README.md           # 项目说明、上游归属、改进点、安装与验证记录
 ├── LICENSE             # MIT 许可证（含上游版权与本版修改声明）
 └── version.json        # 脚本内自动更新检查使用的版本号

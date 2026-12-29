@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通刷课助手
 // @namespace    cx-auto-study
-// @version      1.2.0
+// @version      1.2.1
 // @description  学习通严格版刷课助手:任务点自动完成、弹题/章节测验/作业/考试 AI 三路交叉验证、填空题人工可填化、未满分只改错题自动重做
 // @author       cx-auto-study contributors; strict enhancements by AAAMECHANIC
 // @license      MIT
